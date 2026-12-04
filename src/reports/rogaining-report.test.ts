@@ -140,6 +140,42 @@ describe("buildRogainingHtml", () => {
     expect(aggregateOpenSection).toContain("Open Team");
   });
 
+  it("keeps teams in their declared classes and ranks them together in ALL", () => {
+    setConfigPath(path.resolve(__dirname, "../__fixtures__/rogaining-declared-classes-config.json"));
+
+    const entries = [
+      { className: "Ч18", teamName: "Юнаки", score: 25 },
+      { className: "Ч23", teamName: "Молодь", score: 20 },
+      { className: "Ч55", teamName: "Ветерани", score: 30 },
+      { className: "Ч45", teamName: "Майстри", score: 15 },
+      { className: "Ч", teamName: "Відкрита команда", score: 10 },
+      { className: "Ж", teamName: "Жіноча команда", score: 35 },
+    ];
+    const teams: TeamIofTeam[] = entries.map((entry) => ({
+      ...entry,
+      organisation: "Київ",
+      members: ["Учасник"],
+      memberCount: 1,
+      penalty: 0,
+      totalScore: entry.score,
+      timeSec: 3000,
+      status: "OK",
+    }));
+    const html = buildRogainingHtml(teams, new Date(2026, 3, 11), "Рогейн", "view");
+
+    for (const { className, teamName } of entries) {
+      const section = getClassSection(html, className);
+      expect(section).toContain(teamName);
+      for (const other of entries.filter((entry) => entry.className !== className)) {
+        expect(section).not.toContain(other.teamName);
+      }
+    }
+
+    expectInOrder(getClassSection(html, "ALL"), [
+      "Жіноча команда", "Ветерани", "Юнаки", "Молодь", "Майстри", "Відкрита команда",
+    ]);
+  });
+
   it("ranks teams by total score, then by time, and leaves non-OK teams unplaced", () => {
     const teams: TeamIofTeam[] = [
       {

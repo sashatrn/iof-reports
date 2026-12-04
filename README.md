@@ -437,6 +437,8 @@ npm run dev:watch -- --input-dir ./incoming --output-dir ./out --report rogainin
 - `mixPrefixes`
 - `menPrefixes`
 
+У командному протоколі `rogaining` параметр `rogaining.classMode` зі значенням `declared` залишає команди в їхніх заявлених групах. Вебперегляд містить окрему таблицю абсолютного заліку `ALL` з усіх груп. Значення `promoted` за замовчуванням додає команди до відповідних вікових та відкритих груп.
+
 Бали для `rogaining-score` налаштовуються в `rogaining.scorePoints`:
 
 - `youthUnder18` - юнаки/дівчата до 18 років включно

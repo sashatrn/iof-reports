@@ -596,6 +596,19 @@ function buildDeclaredRogainingClasses(
     .filter((classGroup) => classGroup.teams.length > 0);
 }
 
+function buildRogainingReportClasses(
+  teams: TeamIofTeam[],
+  config: AppConfig,
+): RogainingClassGroup[] {
+  if (config.rogaining.classMode !== "declared") {
+    return buildRogainingClasses(teams, config);
+  }
+
+  const classes = buildDeclaredRogainingClasses(teams, config)
+    .filter((classGroup) => classGroup.name !== AGGREGATE_OPEN_CLASS);
+  return [...classes, { name: AGGREGATE_OPEN_CLASS, teams: rankTeams(teams) }];
+}
+
 function buildRogainingScoreClasses(
   teams: TeamIofTeam[],
   config: AppConfig,
@@ -735,7 +748,7 @@ function buildAwardsClasses(
   teams: TeamIofTeam[],
   config: AppConfig,
 ): RogainingClassGroup[] {
-  return buildRogainingClasses(teams, config)
+  return buildRogainingReportClasses(teams, config)
     .map((classGroup) => ({
       ...classGroup,
       teams: classGroup.teams
@@ -1713,7 +1726,7 @@ export function buildRogainingHtml(
     ? normalizedTeams.filter(isPdfVisibleTeam)
     : normalizedTeams;
 
-  const classes = sortAwardClasses(buildRogainingClasses(reportTeams, config).filter((classGroup) => {
+  const classes = sortAwardClasses(buildRogainingReportClasses(reportTeams, config).filter((classGroup) => {
     return (variant === "view" && !options.diplomas) || classGroup.name !== AGGREGATE_OPEN_CLASS;
   }).map((classGroup) => ({
     ...classGroup,

@@ -168,6 +168,7 @@ export type AppConfig = {
   };
   rogaining: {
     reportTitle: string;
+    classMode: "promoted" | "declared";
     scoreClassMode: "promoted" | "declared";
     controlTime?: string;
     allowedOvertime?: string;
@@ -328,6 +329,7 @@ const defaultConfig: AppConfig = {
   },
   rogaining: {
     reportTitle: "Рогейн",
+    classMode: "promoted",
     scoreClassMode: "promoted",
     controlGateRule: {
       enabled: false,
