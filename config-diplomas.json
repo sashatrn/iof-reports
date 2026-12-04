@@ -13,7 +13,6 @@
         "x": 16,
         "y": 84,
         "width": 178,
-        "height": 9,
         "fontSize": 20,
         "fontWeight": 600,
         "align": "center"
@@ -23,7 +22,6 @@
         "x": 53,
         "y": 98,
         "width": 144,
-        "height": 9,
         "fontSize": 18,
         "fontWeight": 600,
         "align": "center"
@@ -33,7 +31,6 @@
         "x": 29,
         "y": 113,
         "width": 25,
-        "height": 8,
         "fontSize": 20,
         "fontWeight": 700,
         "align": "center"
@@ -43,7 +40,6 @@
         "x": 132,
         "y": 113,
         "width": 48,
-        "height": 8,
         "fontSize": 16,
         "fontWeight": 600,
         "align": "center"

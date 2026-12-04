@@ -6,6 +6,8 @@ import { loadConfig, setConfigPath } from "../config";
 import { generateReportHtml, generateReportsHtml } from "../core/generate-report-html";
 import { normalizeDiplomasConfig } from "../diplomas-config";
 import { buildDiplomasHtml, teamDiplomaEntries } from "./diplomas-report";
+import { buildSummaryTeamHtml } from "./summary-team-report";
+import { buildSummaryTeamMembers } from "./summary-team-source";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -32,6 +34,116 @@ const xml = (people: string) => `<ResultList><Event><StartTime><Date>2026-10-24<
   <ClassResult><Class><Name>Ч5-6</Name></Class>${people}</ClassResult></ResultList>`;
 
 describe("universal diplomas", () => {
+  it("keeps shared third-place teams and excludes fourth-place teams in the final summary", () => {
+    config({ summaryTeam: { tieBreak: "counted-places" } });
+    const organisations = ["А", "Б", "В", "Г", "Д"];
+    const html = buildSummaryTeamHtml([{
+      type: "individual",
+      groups: [{ results: organisations.map((organisation, index) => ({
+        organisation, points: [400, 300, 200, 200, 100][index],
+      })) }],
+      members: organisations.map((organisation) => ({ organisation, name: `Учасник${organisation}` })),
+    }], new Date(2026, 10, 21), { diplomas: true });
+    expect(html.match(/class="diploma-page"/g)).toHaveLength(4);
+    expect(html.match(/class="field place">3<\/div>/g)).toHaveLength(2);
+    expect(html).not.toContain("УчасникД");
+  });
+
+  it("maps military rosters to configured groups and respects team and class filters", () => {
+    const settings = config({ individual: {
+      teamResults: "grouped", teamFilterRegex: "^А$", classFilterRegex: "^Ч",
+      classOrderGroups: [{ name: "ВВНЗ", classRegex: "ВВНЗ" }],
+    } });
+    const roster = buildSummaryTeamMembers([
+      { name: "Перший", organisation: "А", className: "Ч ВВНЗ" },
+      { name: "Другий", organisation: "А", className: "Ч Інші" },
+      { name: "ІншаКоманда", organisation: "Б", className: "Ч ВВНЗ" },
+      { name: "ІншаГрупа", organisation: "А", className: "Ж ВВНЗ" },
+    ], "individual", settings);
+    expect(roster).toEqual([
+      { name: "Перший", organisation: "А", groupName: "ВВНЗ" },
+      { name: "Другий", organisation: "А", groupName: "Загальний залік" },
+    ]);
+  });
+
+  it("awards the entire roster from all disciplines using the final team place", () => {
+    config({
+      individual: { scoring: "side-by-side", teamResults: "side-by-side" },
+      relay: { scoring: "side-by-side", teamResults: "grouped" },
+      summaryTeam: { layout: "grouped", tieBreak: "counted-places" },
+      "side-by-side": { ageGroups: [{ name: "Молодші", classRegex: "^Ч5-6$", individualResultCount: 1, relayResultCount: 1 }] },
+    });
+    const schoolPerson = (name: string, school: string, place: number, time: number, status = "OK") =>
+      person(name, place, time, status).replace("<Name>Школа</Name>", `<Name>${school}</Name>`);
+    const long = xml(schoolPerson("ОсобистийЛідер", "А", 1, 300)
+      + schoolPerson("КоманднийЛідер", "Б", 2, 320)
+      + schoolPerson("ПозаЗаліковоюКвотою", "Б", 20, 900)
+      + schoolPerson("БезБалів", "Б", 0, 1000, "Disqualified"));
+    const choice = xml(schoolPerson("ЛишеВибір", "Б", 1, 250)
+      + schoolPerson("КоманднийЛідер", "Б", 2, 320)
+      + schoolPerson("ДругийВид", "А", 3, 400)
+      + schoolPerson("Повільний", "А", 4, 450));
+    const relay = `<ResultList><ClassResult><Class><Name>Ч5-6</Name></Class><TeamResult>
+      <Name>Б-1</Name><Organisation><Name>Б</Name></Organisation>
+      <TeamMemberResult><Person><Name><Given></Given><Family>ЛишеЕстафета</Family></Name></Person>
+      <Result><Time>400</Time><Status>OK</Status></Result></TeamMemberResult>
+      <TeamMemberResult><Person><Name><Given></Given><Family>КоманднийЛідер</Family></Name></Person>
+      <Result><Time>400</Time><Status>OK</Status></Result></TeamMemberResult>
+      </TeamResult></ClassResult></ResultList>`;
+    const report = generateReportHtml("", "summary-team", { diplomas: true, summaryTeamSeriesXmls: [
+      { type: "individual", xml: long },
+      { type: "side-by-side-rogaining", xml: choice },
+      { type: "relay", xml: relay },
+    ] });
+    const pages = report.pdfHtml.split('class="diploma-page"').slice(1);
+    expect(pages).toHaveLength(8);
+    for (const name of ["КоманднийЛідер", "ПозаЗаліковоюКвотою", "БезБалів", "ЛишеВибір", "ЛишеЕстафета"]) {
+      const matches = pages.filter((page) => page.includes(name));
+      expect(matches, name).toHaveLength(1);
+      expect(matches[0]).toContain('class="field place">1</div>');
+      expect(matches[0]).toContain('class="field className">Молодші</div>');
+    }
+    expect(pages.find((page) => page.includes("ОсобистийЛідер"))).toContain('class="field place">2</div>');
+    expect(report.itemCount).toBe(8);
+  });
+
+  it("includes reserves, deduplicates across disciplines, and keeps age groups separate", () => {
+    config({
+      individual: { scoring: "side-by-side", teamResults: "side-by-side" },
+      summaryTeam: { layout: "grouped" },
+      "side-by-side": { ageGroups: [
+        { name: "Молодші", classRegex: "^Ч5-6$", individualResultCount: 1, relayResultCount: 1 },
+        { name: "Старші", classRegex: "^Ч9-10$", individualResultCount: 1, relayResultCount: 1 },
+      ] },
+    });
+    const input = xml(person("СпільнийУчасник", 1, 300)).replace("</ResultList>", `
+      <ClassResult><Class><Name>Ч5-6 (запасні)</Name></Class>${person("Запасний", 0, 0, "Inactive")}</ClassResult>
+      <ClassResult><Class><Name>Ч9-10</Name></Class>${person("Старший", 1, 300)}${person("СпільнийУчасник", 2, 320)}</ClassResult>
+      </ResultList>`);
+    const options = { diplomas: true, summaryTeamSeriesXmls: [
+      { type: "individual" as const, xml: input },
+      { type: "individual" as const, xml: input },
+    ] };
+    const report = generateReportHtml("", "summary-team", options);
+    expect(report.itemCount).toBe(4);
+    const pages = report.pdfHtml.split('class="diploma-page"').slice(1);
+    expect(pages.filter((page) => page.includes("СпільнийУчасник"))).toHaveLength(2);
+    expect(pages.find((page) => page.includes("Запасний"))).toContain('class="field className">Молодші</div>');
+    expect(pages.find((page) => page.includes("Старший"))).toContain('class="field className">Старші</div>');
+  });
+
+  it("can still create one diploma per organisation for the team summary", () => {
+    config({ individual: { scoring: "side-by-side", teamResults: "side-by-side" },
+      diplomas: { teamMode: "team", fields: { teamName: { enabled: true } } } });
+    const report = generateReportHtml("", "summary-team", { diplomas: true, summaryTeamSeriesXmls: [
+      { type: "individual", xml: xml(person("Перший", 1, 300) + person("Другий", 2, 310)) },
+    ] });
+    expect(report.itemCount).toBe(1);
+    expect(report.pdfHtml).toContain('class="field teamName">Школа</div>');
+    expect(report.pdfHtml).not.toContain("Перший");
+    expect(report.pdfHtml).not.toContain("Другий");
+  });
+
   it("defaults to the bundled Shantell Sans font and hides the team name", () => {
     config();
     const report = generateReportHtml(xml(person("Призер", 1, 300)), "individual", { diplomas: true });
@@ -96,11 +208,11 @@ describe("universal diplomas", () => {
     } });
     const report = generateReportHtml(xml(person("Призер", 1, 300)), "individual", { diplomas: true });
     expect(report.pdfHtml).toContain("size: 297mm 210mm");
-    expect(report.pdfHtml).toContain("left: 24mm; top: 70mm; width: 178mm; height: 9mm;");
+    expect(report.pdfHtml).toContain("left: 24mm; bottom: 140mm; width: 178mm;");
     expect(report.pdfHtml).toContain("font-size: 24pt");
-    expect(report.pdfHtml).toContain("left: 50mm; top: 90mm; width: 144mm; height: 9mm;");
-    expect(report.pdfHtml).toContain("left: 40mm; top: 110mm; width: 25mm; height: 8mm;");
-    expect(report.pdfHtml).toContain("left: 150mm; top: 120mm; width: 48mm; height: 8mm;");
+    expect(report.pdfHtml).toContain("left: 50mm; bottom: 120mm; width: 144mm;");
+    expect(report.pdfHtml).toContain("left: 40mm; bottom: 100mm; width: 25mm;");
+    expect(report.pdfHtml).toContain("left: 150mm; bottom: 90mm; width: 48mm;");
     expect(report.pdfHtml).toContain('class="field teamName">Школа</div>');
     expect(report.pdfHtml).not.toContain("data:font/ttf;base64,");
     expect(report.pdfHtml).toContain('class="field place">1</div>');
@@ -145,16 +257,22 @@ describe("universal diplomas", () => {
 
   it("uses identical coordinates for the legacy rogaining command", () => {
     config({ diplomas: { fields: { participantName: { y: 60 } } } });
-    expect(generateReportHtml(fixture("rogaining-test"), "rogaining-diplomas").pdfHtml).toContain("top: 60mm");
+    expect(generateReportHtml(fixture("rogaining-test"), "rogaining-diplomas").pdfHtml).toContain("bottom: 237mm");
   });
 });
 
 describe("diploma config validation", () => {
+  it("ignores legacy fixed heights and allows a bottom anchor at the page edge", () => {
+    const settings = normalizeDiplomasConfig({ fields: { place: { y: 297, height: 300 } } });
+    expect(settings).toEqual(normalizeDiplomasConfig({ fields: { place: { y: 297 } } }));
+    expect(settings.fields.place.y).toBe(297);
+  });
+
   it.each([
     { page: { width: -1 } },
     { fields: { place: { x: "20" } } },
     { fields: { place: { width: 0 } } },
-    { fields: { place: { y: 290 } } },
+    { fields: { place: { y: 298 } } },
     { fields: { typo: {} } },
     { fields: { place: { enabled: "false" } } },
     { teamMode: "unknown" },

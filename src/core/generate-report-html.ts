@@ -38,6 +38,7 @@ import {
   buildIndividualSummaryTeamGroups,
   buildRelaySummaryTeamGroups,
   buildRogainingSummaryTeamGroups,
+  buildSummaryTeamMembers,
   type SummaryTeamSourceType,
 } from "../reports/summary-team-source";
 import { getIndividualScoring } from "../scoring/individual-scoring";
@@ -334,6 +335,11 @@ function buildSummaryTeamSourceFromXml(
         type: input.type,
         label: input.label,
         groups: buildRelaySummaryTeamGroups(classes, config),
+        members: buildSummaryTeamMembers(teams.flatMap((team) => team.members.map((name) => ({
+          name,
+          organisation: team.organisation,
+          className: team.className,
+        }))), input.type, config),
       },
       eventDate,
       eventName,
@@ -356,6 +362,11 @@ function buildSummaryTeamSourceFromXml(
         type: input.type,
         label: input.label,
         groups: buildRogainingSummaryTeamGroups(classes, config),
+        members: buildSummaryTeamMembers(participants.map((participant) => ({
+          name: participant.name,
+          organisation: participant.club,
+          className: participant.className,
+        })), input.type, config),
       },
       eventDate,
     };
@@ -368,6 +379,11 @@ function buildSummaryTeamSourceFromXml(
       type: input.type,
       label: input.label,
       groups: buildIndividualSummaryTeamGroups(pdfParticipants, config, logger),
+      members: buildSummaryTeamMembers(participants.map((participant) => ({
+        name: participant.name,
+        organisation: participant.club,
+        className: participant.className,
+      })), input.type, config),
     },
     eventDate,
   };

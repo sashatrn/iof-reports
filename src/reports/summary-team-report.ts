@@ -1,6 +1,6 @@
 import { loadConfig, type AppConfig } from "../config";
 import { renderTemplate } from "../render/template-engine";
-import { buildDiplomasHtml } from "./diplomas-report";
+import { buildDiplomasHtml, teamDiplomaEntries } from "./diplomas-report";
 import {
   buildSummaryTeamStandingGroups,
   type SummaryTeamPointSource,
@@ -13,12 +13,13 @@ import {
   withAwardsSubtitle,
 } from "./awards-mode";
 import { getLeftLogo } from "./report-logos";
-import { type SummaryTeamSourceType } from "./summary-team-source";
+import { type SummaryTeamMember, type SummaryTeamSourceType } from "./summary-team-source";
 
 export type SummaryTeamSource = {
   type: SummaryTeamSourceType;
   label?: string;
   groups: SummaryTeamSourceGroup[];
+  members?: SummaryTeamMember[];
 };
 
 function renderTemplateText(
@@ -113,12 +114,26 @@ export function buildSummaryTeamHtml(
   })).filter((group) => group.standings.length > 0);
 
   if (options.diplomas) {
-    return buildDiplomasHtml(standingGroups.flatMap((group) => group.standings.map((standing) => ({
-      participantName: "",
-      teamName: standing.organisation,
-      className: group.name ?? "Загальний залік",
-      place: standing.place,
-    }))), config, options);
+    const members = sources.flatMap((source) => source.members ?? []);
+    return buildDiplomasHtml(teamDiplomaEntries(standingGroups.map((group) => ({
+      name: group.name ?? "Загальний залік",
+      teams: group.standings.map((standing) => {
+        const names = new Map<string, string>();
+        for (const member of members) {
+          if (member.organisation.trim() !== standing.organisation ||
+            (config.summaryTeam.layout !== "flat" &&
+              (member.groupName ?? "Загальний залік") !== group.name)) continue;
+          const name = member.name.trim().replace(/\s+/g, " ");
+          const key = name.normalize("NFC").toLocaleLowerCase("uk");
+          if (name && !names.has(key)) names.set(key, name);
+        }
+        return {
+          teamName: standing.organisation,
+          place: standing.place,
+          members: [...names.values()].sort((left, right) => left.localeCompare(right, "uk")),
+        };
+      }),
+    })), config), config, options);
   }
 
   return renderTemplate("summary-team-pdf.njk", {

@@ -4,9 +4,9 @@ export type DiplomaFieldName = (typeof DIPLOMA_FIELDS)[number];
 export type DiplomaFieldConfig = {
   enabled: boolean;
   x: number;
+  /** Distance from the top of the page to the bottom edge of the field, in mm. */
   y: number;
   width: number;
-  height: number;
   fontSize: number;
   fontWeight: number;
   align: "left" | "center" | "right";
@@ -27,10 +27,10 @@ export const defaultDiplomasConfig: DiplomasConfig = {
   color: "#1f2c27",
   teamMode: "members",
   fields: {
-    participantName: { ...fieldDefaults, x: 16, y: 84, width: 178, height: 9, fontSize: 20 },
-    teamName: { ...fieldDefaults, enabled: false, x: 53, y: 98, width: 144, height: 9, fontSize: 18 },
-    place: { ...fieldDefaults, x: 29, y: 113, width: 25, height: 8, fontSize: 20, fontWeight: 700 },
-    className: { ...fieldDefaults, x: 132, y: 113, width: 48, height: 8, fontSize: 16 },
+    participantName: { ...fieldDefaults, x: 16, y: 84, width: 178, fontSize: 20 },
+    teamName: { ...fieldDefaults, enabled: false, x: 53, y: 98, width: 144, fontSize: 18 },
+    place: { ...fieldDefaults, x: 29, y: 113, width: 25, fontSize: 20, fontWeight: 700 },
+    className: { ...fieldDefaults, x: 132, y: 113, width: 48, fontSize: 16 },
   },
 };
 
@@ -62,14 +62,16 @@ export function normalizeDiplomasConfig(raw: unknown): DiplomasConfig {
   }
   for (const key of DIPLOMA_FIELDS) {
     const label = `diplomas.fields.${key}`;
-    const field = { ...fields[key], ...object(inputFields[key], label) };
+    // Older configs specify a fixed height; text now determines its own height.
+    const { height: _legacyHeight, ...inputField } = object(inputFields[key], label);
+    const field = { ...fields[key], ...inputField };
     for (const prop of ["x", "y"] as const) number(field[prop], `${label}.${prop}`, 0);
-    for (const prop of ["width", "height", "fontSize"] as const) number(field[prop], `${label}.${prop}`, 0.1);
+    for (const prop of ["width", "fontSize"] as const) number(field[prop], `${label}.${prop}`, 0.1);
     number(field.fontWeight, `${label}.fontWeight`, 1);
     if (field.fontWeight > 1000) throw new Error(`${label}.fontWeight must be <= 1000.`);
     if (typeof field.enabled !== "boolean") throw new Error(`${label}.enabled must be a boolean.`);
     if (!["left", "center", "right"].includes(field.align)) throw new Error(`${label}.align must be left, center, or right.`);
-    if (field.enabled && (field.x + field.width > page.width || field.y + field.height > page.height)) {
+    if (field.enabled && (field.x + field.width > page.width || field.y > page.height)) {
       throw new Error(`${label} extends outside the diploma page.`);
     }
     fields[key] = field;

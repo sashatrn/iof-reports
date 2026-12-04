@@ -1,5 +1,8 @@
 {
   "rightLogo": "src/assets/logo2.png",
+  "diplomas": {
+    "teamMode": "members"
+  },
   "individual": {
     "scoring": "side-by-side",
     "classOrder": "name",

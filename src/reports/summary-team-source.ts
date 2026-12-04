@@ -22,6 +22,53 @@ export type SummaryTeamSourceType =
   | "relay"
   | "side-by-side-rogaining";
 
+export type SummaryTeamMember = {
+  name: string;
+  organisation: string;
+  groupName?: string;
+};
+
+// Keep the full roster separate from counted results: even a zero-point result
+// can belong to a member of a team that wins the overall competition.
+export function buildSummaryTeamMembers(
+  entries: Array<{ name: string; organisation: string; className: string }>,
+  type: SummaryTeamSourceType,
+  config: AppConfig,
+): SummaryTeamMember[] {
+  const isRelay = type === "relay";
+  const settings = isRelay ? config.relay : config.individual;
+  const sideBySide = type === "side-by-side-rogaining" ||
+    (isRelay
+      ? config.relay.scoring === "side-by-side" && settings.teamResults === "grouped"
+      : settings.teamResults === "side-by-side");
+
+  if (!sideBySide && settings.teamResults === "none") return [];
+
+  const groups = (sideBySide ? config["side-by-side"].ageGroups : settings.classOrderGroups)
+    .map((group) => ({ name: group.name, regex: new RegExp(group.classRegex) }));
+  const grouped = !sideBySide && settings.teamResults === "grouped";
+  const teamFilter = new RegExp(settings.teamFilterRegex);
+  const classFilter = new RegExp(settings.classFilterRegex);
+
+  return entries.flatMap((entry) => {
+    const member = { name: entry.name.trim(), organisation: entry.organisation.trim() || "Unknown" };
+    const className = entry.className.replace(/\s*\(запасні\)\s*$/iu, "");
+    if (!member.name || member.name === "Unknown") return [];
+    if (sideBySide) {
+      return groups.filter((group) => group.regex.test(className))
+        .map((group) => ({ ...member, groupName: group.name }));
+    }
+    if (grouped) {
+      if (!teamFilter.test(member.organisation) || !classFilter.test(className)) return [];
+      return [{ ...member, groupName: groups.find((group) => group.regex.test(className))?.name ?? "Загальний залік" }];
+    }
+    if (!isRelay && settings.teamResults === "gender" &&
+      ![...config.genderMapping.menPrefixes, ...config.genderMapping.womenPrefixes]
+        .some((prefix) => entry.className.startsWith(prefix))) return [];
+    return [member];
+  });
+}
+
 function mergeGenderResults(
   results: GenderTeamResult[],
 ): Array<{ organisation: string; points: number }> {
