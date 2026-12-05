@@ -296,7 +296,13 @@ function formatRogainingScoreDateText(date: Date): string {
 }
 
 function rankTeams(teams: TeamIofTeam[]): RankedRogainingTeam[] {
-  const sortableTeams = [...teams].sort((left, right) => {
+  const timedTeams = teams.map((team) => {
+    // MeOS can export the sum of member times in OverallResult for teams running together.
+    const memberTimes = team.memberTimeSecs?.filter((time) => time !== undefined);
+    return memberTimes?.length ? { ...team, timeSec: Math.max(...memberTimes) } : team;
+  });
+
+  const sortableTeams = timedTeams.sort((left, right) => {
     const leftPlaceable = PLACEABLE_STATUSES.has(left.status);
     const rightPlaceable = PLACEABLE_STATUSES.has(right.status);
 

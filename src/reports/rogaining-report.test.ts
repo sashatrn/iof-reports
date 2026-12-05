@@ -176,7 +176,7 @@ describe("buildRogainingHtml", () => {
     ]);
   });
 
-  it("ranks teams by total score, then by time, and leaves non-OK teams unplaced", () => {
+  it("ranks teams by score then by the slowest member's time and leaves non-OK teams unplaced", () => {
     const teams: TeamIofTeam[] = [
       {
         className: "Ч",
@@ -195,11 +195,12 @@ describe("buildRogainingHtml", () => {
         teamName: "Швидші",
         organisation: "Львів",
         members: ["C", "D"],
+        memberTimeSecs: [11000, 10900],
         memberCount: 2,
         score: 20,
         penalty: 0,
         totalScore: 20,
-        timeSec: 11000,
+        timeSec: 21900,
         status: "OK",
       },
       {
@@ -229,6 +230,7 @@ describe("buildRogainingHtml", () => {
     ]);
     expect(openSection).toContain("<td></td>");
     expect(openSection).toContain("<td>3:03:20</td>");
+    expect(pdfHtml).toContain("<td>3:03:20</td>");
     expect(pdfHtml).not.toContain("Не фінішували");
     expect(pdfHtml).not.toContain("На дистанції");
   });
